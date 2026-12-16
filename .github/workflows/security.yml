@@ -26,7 +26,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v4
+        uses: astral-sh/setup-uv@v7
 
       # deepcsim (and the project) require Python <3.14; pin so pip-audit
       # does not pick the runner default when ubuntu-latest ships 3.14+.
@@ -73,7 +73,7 @@ jobs:
 
       # Secret scanning: Gitleaks
       - name: Run Gitleaks secret scan
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
