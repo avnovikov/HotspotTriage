@@ -28,11 +28,16 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v4
 
+      # deepcsim (and the project) require Python <3.14; pin so pip-audit
+      # does not pick the runner default when ubuntu-latest ships 3.14+.
+      - name: Set up Python 3.13
+        run: uv python install 3.13
+
       - name: pip-audit locked dependencies
         run: |
           uv export --format requirements-txt --frozen --all-extras --group dev \
             --no-emit-project \
-            | uvx pip-audit -r /dev/stdin --progress-spinner off
+            | uvx --python 3.13 pip-audit -r /dev/stdin --progress-spinner off
 
       # SAST: CodeQL
       - name: Initialize CodeQL
