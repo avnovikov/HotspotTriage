@@ -28,7 +28,8 @@ from hotspottriage.statistic_row import Statistic
 
 logger = logging.getLogger(__name__)
 
-REVISION_CACHE_VERSION = 1
+# Older snapshots have no churn-window provenance and may use the old cutoff.
+REVISION_CACHE_VERSION = 2
 _REVISION_CACHE_FILENAME = "revisions.pkl"
 
 

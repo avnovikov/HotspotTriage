@@ -7,8 +7,22 @@ churn stays attached to its old name.
 """
 from __future__ import annotations
 
+import re
 import subprocess
+from datetime import date
 from pathlib import Path
+
+
+def normalize_git_since(since: str | date) -> str:
+    """Pin a bare date to local midnight instead of Git's current clock time."""
+    value = str(since)
+    if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        try:
+            date.fromisoformat(value)
+        except ValueError:
+            return value  # Leave other inputs for Git to interpret as before.
+        return f"{value}T00:00:00"
+    return value
 
 
 def compute_churn(
@@ -18,7 +32,7 @@ def compute_churn(
 ) -> dict[str, int]:
     cmd = ["git", "-C", str(repo), "log", "--format=", "--numstat"]
     if since:
-        cmd.append(f"--since={since}")
+        cmd.append(f"--since={normalize_git_since(since)}")
     if until:
         cmd.append(f"--until={until}")
     result = subprocess.run(cmd, check=True, capture_output=True, text=True)

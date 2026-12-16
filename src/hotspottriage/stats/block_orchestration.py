@@ -42,7 +42,7 @@ def build_block_stats(
     """One Statistic per function/method (no class rows).
 
     Maintainability is inherited from the file. Churn is computed via
-    ``git log -L`` per block, cached on disk by file blob SHA.
+    ``git log -L`` per block, with unbounded churn reusable by file blob SHA.
     """
     from hotspottriage import churn as _churn
     from datetime import datetime
@@ -89,6 +89,9 @@ def build_block_stats(
         churns=churns,
     )
     rows, row_cache_meta = assemble_block_metrics(ctx, assembly)
+    if c.since or c.until:
+        for meta in row_cache_meta:
+            meta["_churn_windowed"] = True
 
     finalize_smell_burden([m for _, _, m in rows])
 

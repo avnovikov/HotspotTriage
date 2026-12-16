@@ -4,6 +4,8 @@ import threading
 import time
 from pathlib import Path
 
+import pytest
+
 from hotspottriage.cache import (
     BlockCacheManager,
     CACHE_VERSION,
@@ -117,14 +119,17 @@ def test_block_cache_manager_put_rows_drops_gitignore(tmp_path: Path):
     assert [r["path"] for r in loaded] == ["ok.py::a"]
 
 
-def test_versioned_envelope_rejects_old_format(tmp_path: Path):
-    """A raw (non-envelope) pickle written by an older version is ignored."""
+@pytest.mark.parametrize("old_version", [None, 4])
+def test_versioned_envelope_rejects_old_format(tmp_path: Path, old_version: int | None):
+    """Reject unversioned pickles and rows with ambiguous churn windows."""
     repo = tmp_path / "myrepo"
     cache_dir = cache_path_for(repo)
     cache_dir.mkdir(parents=True)
     old_rows = [{"path": "a.py::f", "churn": 5}]
-    with open(cache_dir / _CACHE_FILE, "wb") as f:
-        pickle.dump(old_rows, f)
+    old_cache = (
+        old_rows if old_version is None else {"__cache_version": old_version, "obj": old_rows}
+    )
+    (cache_dir / _CACHE_FILE).write_bytes(pickle.dumps(old_cache))
     loaded = load_block_results(repo)
     assert loaded is None
 

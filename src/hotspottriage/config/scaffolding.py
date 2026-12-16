@@ -46,7 +46,9 @@ sort: score
 # Granularity: file | block
 granularity: file
 
-# Date window for churn (anything `git log --since` accepts).
+# Date window for churn (Git date syntax).
+# A bare YYYY-MM-DD in `since` starts at midnight in the local timezone.
+# Explicit timestamps, other `since` syntax, and `until` are passed to Git unchanged.
 since: null
 until: null
 

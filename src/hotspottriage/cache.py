@@ -1,9 +1,9 @@
 """Block-level results cache stored in <repo>/.hotspottriage/cache/blocks.pkl.
 
 Each row stores raw block metrics plus ``_blob_sha``, ``_start``, and ``_end``
-fields for staleness detection.  When the file's blob SHA at HEAD matches the
-stored one, expensive raw metrics such as churn are reusable; scores and
-normalization are derived from the active config at read time.
+fields for staleness detection. Date-filtered rows carry ``_churn_windowed``
+and cannot be reused for churn. Scores and normalization are derived from
+the active config at read time.
 
 Cache metadata is stored in metadata.json with timestamps.
 
@@ -34,7 +34,8 @@ logger = logging.getLogger(__name__)
 
 _CACHE_FILE = "blocks.pkl"
 
-CACHE_VERSION = 4
+# Older rows may have used Git's wall-clock cutoff for date-only since values.
+CACHE_VERSION = 5
 
 
 def cache_path_for(repo: Path) -> Path:

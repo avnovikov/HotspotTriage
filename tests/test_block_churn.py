@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from hotspottriage import block_churn
+from hotspottriage import block_churn, stats
 from tests.fixtures.build_block_repo import build_block_repo
 
 
@@ -89,3 +89,22 @@ def test_cache_invalidates_when_file_changes(tmp_path: Path):
         previous_rows=previous_rows,
     )
     assert ("mod.py", 6, 12) in out_b
+
+
+def test_persisted_churn_is_not_reused_across_windows(tmp_path: Path) -> None:
+    repo = build_block_repo(tmp_path / "r")
+
+    def collect(since: str | None = None) -> dict[str, int]:
+        rows = stats.build_block_stats(
+            repo,
+            ["mod.py"],
+            ["churn"],
+            churn=stats.BlockChurnWindow(since=since),
+            similarity=stats.BlockSimilarityConfig(enabled=False),
+        )
+        return {row.path: row.churn for row in rows}
+
+    unbounded = collect()
+    assert any(unbounded.values())
+    assert collect(since="2099-01-01") == dict.fromkeys(unbounded, 0)
+    assert collect() == unbounded

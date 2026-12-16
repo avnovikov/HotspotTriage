@@ -3,7 +3,7 @@
 `git log -L` walks the line range backwards through history, following the
 range as the file's diffs shift it around. We parse the diff output and count
 +/- content lines (skipping `+++`/`---` file-headers and `@@` hunk-headers).
-Each call is one git invocation; results are cached by file blob SHA.
+Each call is one git invocation; unbounded churn is cached by file blob SHA.
 """
 from __future__ import annotations
 
@@ -13,6 +13,8 @@ import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Callable
+
+from hotspottriage.churn import normalize_git_since
 
 
 def file_blob_shas(repo: Path) -> dict[str, str]:
@@ -59,7 +61,7 @@ def compute_one(
         "--format=",
     ]
     if since:
-        cmd.append(f"--since={since}")
+        cmd.append(f"--since={normalize_git_since(since)}")
     if until:
         cmd.append(f"--until={until}")
     r = subprocess.run(cmd, capture_output=True, text=True)
@@ -85,20 +87,22 @@ def compute_many(
     """Compute churn for many blocks in parallel, with cache from previous results.
 
     ``previous_rows`` maps ``path::symbol`` → row dict (must include
-    ``_blob_sha`` and ``churn``).  When the current blob SHA matches the
-    stored one, churn is reused without running ``git log -L``.
+    ``_blob_sha`` and ``churn``). Churn is reused only for unbounded windows
+    with a matching blob SHA and line range.
     """
     workers = workers or min(16, (os.cpu_count() or 4) * 2)
 
-    # Build O(1) index: (file, start, end) → row with blob_sha check.
+    # Bounded windows may depend on the clock or timezone (Git date syntax).
     cache_index: dict[tuple[str, int, int], dict] = {}
-    for row in (previous_rows or {}).values():
-        fp = row.get("path", "")
-        file_part = fp.split("::")[0] if "::" in fp else fp
-        start_line = row.get("_start")
-        end_line = row.get("_end")
-        if file_part and start_line is not None and end_line is not None:
-            cache_index[(file_part, int(start_line), int(end_line))] = row
+    if not (since or until):
+        for row in (previous_rows or {}).values():
+            if row.get("_churn_windowed"):
+                continue
+            file_part = row.get("path", "").split("::", 1)[0]
+            start_line = row.get("_start")
+            end_line = row.get("_end")
+            if file_part and start_line is not None and end_line is not None:
+                cache_index[(file_part, int(start_line), int(end_line))] = row
 
     results: dict[tuple[str, int, int], int] = {}
     pending: list[tuple[str, str, int, int]] = []
