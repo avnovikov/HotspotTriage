@@ -203,14 +203,15 @@ The following table documents vetting evidence for all current direct dependenci
 |---------|--------------------|--------|---------------|
 | `deepcsim` | `>=0.1.2,<0.2` | PyPI | Small package; pinned minor range; hash-verified in `uv.lock` |
 | `radon` | `>=6.0` | PyPI | Established code metrics library; widely used; actively maintained |
-| `pylint` | `>=3.0` | PyPI | Industry-standard linter; PyCQA project; large community |
-| `fastapi` | `>=0.115` | PyPI | Top-tier Python web framework; security-conscious maintainers |
-| `fastmcp` | `>=0.1` | PyPI | MCP server framework; actively developed; hash-verified |
+| `pylint` | `>=4.0.9` | PyPI | PyCQA linter; updated for Dependabot remediation (#211) |
+| `fastapi` | `>=0.141` | PyPI | ASGI web framework; hash-verified in `uv.lock` |
+| `fastmcp` | `>=4.1.2` | PyPI | MCP server framework; updated for Dependabot remediation (#211) |
 | `pyyaml` | `>=6.0` | PyPI | Pinned to v6+ (safe load enforced); CVE history reviewed |
 | `rich` | `>=13.0` | PyPI | Display-only; no network access; low risk |
 | `uvicorn` | `>=0.32` | PyPI | ASGI server; widely used; actively maintained |
 | `pathspec` | `>=0.12` | PyPI | File-pattern matching; no network access; low risk |
 | `tabulate` | `>=0.9` | PyPI | Output formatting only; no network access; minimal risk |
+| `pydantic` | `>=2.0` | PyPI | Model validation; hash-verified in `uv.lock` |
 
 > *This table must be updated in the release PR whenever dependencies are added, removed, or significantly upgraded.*
 
