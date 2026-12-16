@@ -136,6 +136,23 @@ def test_generate_full_cache_with_filter(test_repo):
     assert result["blocks"]["count"] >= 3  # At least 3 functions from module1
 
 
+def test_generate_full_cache_applies_configured_any_mode_to_both_outputs(test_repo):
+    config_dir = test_repo / ".hotspottriage"
+    config_dir.mkdir()
+    (config_dir / "project.yml").write_text("filter_mode: any\n")
+
+    result = generate_full_cache(str(test_repo), filter="**/module1.py,**/module2.py")
+
+    expected = {"module1.py", "module2.py"}
+    block_files = {
+        row["path"].split("::", 1)[0]
+        for row in result["blocks"]["results"]
+        if row["score_band"] != "aggregate"
+    }
+    assert block_files == expected
+    assert {row["file"] for row in result["classes"]["results"]} == expected
+
+
 def test_generate_full_cache_structure(test_repo):
     """Test cache structure and content."""
     result = generate_full_cache(str(test_repo))

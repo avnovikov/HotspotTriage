@@ -21,9 +21,14 @@ _GLOBAL_TEMPLATE = """\
 # Every key is optional — delete or comment out the ones you do not want
 # to override.
 
-# Default filter patterns (gitignore syntax, AND semantics, '!' negates).
+# Default filter patterns (gitignore syntax; '!' excludes).
 # Equivalent to --filter on the CLI.
 filter: []
+
+# auto: CLI requires all patterns; MCP also supports its legacy exact-path union.
+# all: require all positive globs. any: match at least one positive glob.
+# Exclusions and the default Python filter still apply in all/any modes.
+filter_mode: auto
 
 # Disable the built-in '**/*.py' filter so non-Python files are included.
 no_default_filter: false

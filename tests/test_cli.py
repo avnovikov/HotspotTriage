@@ -224,6 +224,17 @@ def test_cli_warns_on_empty_filter_result_on_stderr(tmp_path: Path):
     assert "AND" in r.stderr
 
 
+def test_cli_filter_mode_any_matches_either_glob_and_keeps_exclusions(tmp_path: Path):
+    repo = build_repo(tmp_path / "r")
+    r = _run([
+        str(repo), "--no-similarity", "--filter-mode", "any",
+        "--filter", "**/a.py,**/b.py,c/**,!b.py", "-f", "json",
+    ])
+    assert r.returncode == 0, r.stderr
+    assert _repo_files_from_rows(_cli_json_rows(r.stdout)) == {"a.py", "c/d.py"}
+    assert "0 block rows" not in r.stderr
+
+
 def test_cli_does_not_warn_when_filter_matches_root_init(tmp_path: Path):
     repo = build_repo(tmp_path / "r")
     (repo / "__init__.py").write_text("def setup():\n    return 1\n")

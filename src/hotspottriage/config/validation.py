@@ -393,6 +393,8 @@ def validate(config: dict[str, Any]) -> None:
     to debug ("why is my output empty?").
     """
     score_metrics = _validate_score_metrics(config)
+    if config.get("filter_mode", "auto") not in _filtering.FILTER_MODES:
+        raise ValueError("filter_mode must be 'auto', 'all', or 'any'")
     _validate_format_sort_granularity_log(config)
     _validate_limit_and_block_workers(config)
     _validate_block_directories_exclusion(config)

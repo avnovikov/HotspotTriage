@@ -23,11 +23,14 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path, PurePosixPath
-from typing import Callable, Iterable, Iterator
+from typing import Any, Callable, Iterable, Iterator, Literal, Mapping, get_args
 
 import pathspec
 
 from hotspottriage.statistic_row import Statistic
+
+FilterMode = Literal["auto", "all", "any"]
+FILTER_MODES = get_args(FilterMode)
 
 
 def normalize_filter_pattern(pattern: str) -> str:
@@ -55,8 +58,7 @@ def _compile_one(pattern: str) -> tuple[pathspec.PathSpec, bool]:
     return spec, negated
 
 
-def make_filter(patterns: Iterable[str]) -> Callable[[str], bool]:
-    """Return a predicate over POSIX-style relative paths."""
+def _compile_patterns(patterns: Iterable[str]) -> list[tuple[pathspec.PathSpec, bool]]:
     compiled: list[tuple[pathspec.PathSpec, bool]] = []
     for p in patterns:
         if not p or not str(p).strip():
@@ -65,8 +67,12 @@ def make_filter(patterns: Iterable[str]) -> Callable[[str], bool]:
         if not norm:
             continue
         compiled.append(_compile_one(norm))
-    if not compiled:
-        return lambda _: True
+    return compiled
+
+
+def make_filter(patterns: Iterable[str]) -> Callable[[str], bool]:
+    """Return a predicate over POSIX-style relative paths."""
+    compiled = _compile_patterns(patterns)
 
     def keep(path: str) -> bool:
         return all((spec.match_file(path) ^ negated) for spec, negated in compiled)
@@ -74,14 +80,38 @@ def make_filter(patterns: Iterable[str]) -> Callable[[str], bool]:
     return keep
 
 
+def make_configured_glob_filter(cfg: Mapping[str, Any]) -> Callable[[str], bool]:
+    """Match configured globs; any-mode ORs positives without relaxing exclusions."""
+    patterns = cfg["filter"]
+    required = [] if cfg["no_default_filter"] else [cfg["default_filter"]]
+    if cfg.get("filter_mode") != "any":
+        return make_filter([*patterns, *required])
+
+    compiled = _compile_patterns(patterns)
+    include = [spec for spec, negated in compiled if not negated]
+    exclude = [spec for spec, negated in compiled if negated]
+    keep_required = make_filter(required)
+
+    def keep(path: str) -> bool:
+        return (
+            keep_required(path)
+            and not any(spec.match_file(path) for spec in exclude)
+            and (not include or any(spec.match_file(path) for spec in include))
+        )
+
+    return keep
+
+
 def empty_filter_warning(
-    explicit_patterns: Iterable[str], rows: Iterable[Statistic]
+    explicit_patterns: Iterable[str], rows: Iterable[Statistic], *, match_any: bool = False
 ) -> str | None:
     """Explain an empty block result when an explicit filter was applied."""
     if not any(pattern and pattern.strip() for pattern in explicit_patterns):
         return None
     if any(row.score_band != "aggregate" for row in rows):
         return None
+    if match_any:
+        return "Filter yielded 0 block rows. Check the include globs, exclusions, and default filter."
     return (
         "Filter yielded 0 block rows. Check the paths and glob syntax; "
         "glob filters combine patterns with AND."
