@@ -9,6 +9,10 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+### Security
+- Raise Dependabot floors and refresh the lockfile for `fastmcp`/`mcp`, `pyjwt`,
+  `anyio`, `dnspython`, `joserfc`, `opentelemetry-api`, and `pylint` (#211).
+
 ---
 
 ## [0.2.0] — 2026-09-03
