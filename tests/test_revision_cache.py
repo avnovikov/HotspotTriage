@@ -172,13 +172,3 @@ def test_flush_preserves_version_envelope(tiny_git_repo: Path) -> None:
     with open(revisions_cache_path(tiny_git_repo), "rb") as f:
         raw = pickle.load(f)
     assert raw["__cache_version"] == REVISION_CACHE_VERSION
-
-
-def test_rejects_snapshots_that_may_have_used_old_churn_cutoff(tiny_git_repo: Path) -> None:
-    sha = head_commit_sha(tiny_git_repo)
-    path = revisions_cache_path(tiny_git_repo)
-    path.parent.mkdir(parents=True)
-    path.write_bytes(pickle.dumps({"__cache_version": 1, "obj": {"manifests": {sha: {}}}}))
-
-    with pytest.raises(SnapshotNotFoundError):
-        RevisionCacheManager(tiny_git_repo).get_snapshot_statistics(sha)

@@ -395,6 +395,23 @@ def test_analyze_returns_cache_metadata(test_repo):
     assert "normalized_sloc" in data["results"][0]
 
 
+def test_local_analyze_with_since_only_runs_one_churn_pass(test_repo):
+    phases = []
+    data = mcp_server.run_cached_block_analysis_dict(
+        str(test_repo),
+        since="2000-01-01",
+        similarity=False,
+        progress_callback=lambda label, done, total: phases.append((label, done, total)),
+    )
+    completed_churn_passes = [
+        label
+        for label, done, total in phases
+        if label == "Block churn (git log -L)" and done == total and total > 0
+    ]
+    assert len(completed_churn_passes) == 1
+    assert data["cache"]["entries"] > 0
+
+
 def test_generate_cache_includes_normalized_sloc_in_block_results(test_repo):
     """Comprehensive cache output should retain block metric fields."""
     result = mcp_server.generate_cache(str(test_repo), score_metrics="cyclomatic")

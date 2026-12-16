@@ -50,7 +50,8 @@ def build_analyze_metadata(
     # Snapshot rows are loaded as stored; the current filter did not select them.
     if snapshot_commit_full is None:
         warning = filtering.empty_filter_warning(
-            cfg.get("filter", []), has_block_rows=row_count > 0
+            cfg.get("filter", []),
+            has_block_rows=any(row.score_band != "aggregate" for row in results_full),
         )
         if warning is not None:
             metadata["warning"] = warning

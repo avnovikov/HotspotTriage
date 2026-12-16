@@ -224,6 +224,21 @@ def test_cli_warns_on_empty_filter_result_on_stderr(tmp_path: Path):
     assert "AND" in r.stderr
 
 
+def test_cli_does_not_warn_when_filter_matches_root_init(tmp_path: Path):
+    repo = build_repo(tmp_path / "r")
+    (repo / "__init__.py").write_text("def setup():\n    return 1\n")
+    subprocess.run(["git", "add", "__init__.py"], cwd=repo, check=True)
+    subprocess.run(
+        ["git", "-c", "commit.gpgsign=false", "commit", "-qm", "Add init module"],
+        cwd=repo,
+        check=True,
+    )
+    r = _run([str(repo), "--no-similarity", "--filter", "__init__.py", "-f", "json"])
+    assert r.returncode == 0, r.stderr
+    assert [row["path"] for row in _cli_json_rows(r.stdout)] == ["__init__.py::setup"]
+    assert "0 block rows" not in r.stderr
+
+
 @pytest.mark.parametrize(
     ("config", "warns"),
     [

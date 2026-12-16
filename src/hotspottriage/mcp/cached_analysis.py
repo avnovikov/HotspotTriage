@@ -5,6 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from hotspottriage import cache as ht_cache
 from hotspottriage import stats
 from hotspottriage.mcp.analyze_args import resolve_analyze_inputs
 from hotspottriage.mcp.analyze_metadata import build_analyze_metadata
@@ -44,12 +45,17 @@ def format_block_analysis_payload(
     )
     results = stats.sort_and_limit(results_full, by=cfg["sort"], limit=cfg["limit"])
 
-    cache_info = initialize_repository_cache(
-        analysis_root,
-        cfg,
-        get_cache_manager=get_cache_manager,
-        progress_callback=progress_callback,
-    )
+    if git_repo is not None and snapshot_commit_full is None:
+        # Live local analysis already filled this manager. Don't rerun bounded churn.
+        get_cache_manager(git_repo).flush()
+        cache_info = ht_cache.block_cache_stats(git_repo)
+    else:
+        cache_info = initialize_repository_cache(
+            analysis_root,
+            cfg,
+            get_cache_manager=get_cache_manager,
+            progress_callback=progress_callback,
+        )
     publish_manager_rows_to_dashboard(
         analysis_root,
         cfg,
