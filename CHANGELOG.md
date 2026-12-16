@@ -9,6 +9,12 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+- Treat a date-only `since` as midnight in the local timezone for churn calculations
+  (#213). The live block cache rebuilds; existing revision snapshots are preserved.
+- Warn on CLI stderr and in MCP `metadata.warning` when a supplied filter yields
+  no block rows, without changing how filters combine (#215).
+
 ### Security
 - Raise Dependabot floors and refresh the lockfile for `fastmcp`/`mcp`, `pyjwt`,
   `anyio`, `dnspython`, `joserfc`, `opentelemetry-api`, and `pylint` (#211).

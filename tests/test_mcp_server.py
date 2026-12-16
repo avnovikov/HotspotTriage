@@ -395,6 +395,23 @@ def test_analyze_returns_cache_metadata(test_repo):
     assert "normalized_sloc" in data["results"][0]
 
 
+def test_local_analyze_with_since_only_runs_one_churn_pass(test_repo):
+    phases = []
+    data = mcp_server.run_cached_block_analysis_dict(
+        str(test_repo),
+        since="2000-01-01",
+        similarity=False,
+        progress_callback=lambda label, done, total: phases.append((label, done, total)),
+    )
+    completed_churn_passes = [
+        label
+        for label, done, total in phases
+        if label == "Block churn (git log -L)" and done == total and total > 0
+    ]
+    assert len(completed_churn_passes) == 1
+    assert data["cache"]["entries"] > 0
+
+
 def test_generate_cache_includes_normalized_sloc_in_block_results(test_repo):
     """Comprehensive cache output should retain block metric fields."""
     result = mcp_server.generate_cache(str(test_repo), score_metrics="cyclomatic")
@@ -782,12 +799,13 @@ def test_analyze_metadata_shape_and_git(test_repo: Path) -> None:
 
 def test_analyze_metadata_truncated_when_limit_excludes_rows(test_repo: Path) -> None:
     result = mcp_server.analyze(
-        str(test_repo), limit=1, similarity=False, compact=True
+        str(test_repo), filter="*.py", limit=1, similarity=False, compact=True
     )
     data = json.loads(result)
     meta = data["metadata"]
     assert meta["truncated"] is True
     assert meta["row_count"] > 1
+    assert "warning" not in meta
 
 
 def test_analyze_metadata_config_fingerprint_stable(test_repo: Path) -> None:
@@ -813,6 +831,38 @@ def test_analyze_metadata_literal_or_filter_no_default_glob(test_repo: Path) -> 
     )
     meta = json.loads(result)["metadata"]
     assert set(meta["filter_applied"]) == {"example.py", "helper.py"}
+    assert meta["row_count"] > 0
+    assert "warning" not in meta
+
+
+def test_analyze_metadata_warns_on_empty_and_filter(test_repo: Path) -> None:
+    data = json.loads(
+        mcp_server.analyze(str(test_repo), filter="e*.py,h*.py", similarity=False)
+    )
+    assert "error" not in data
+    assert data["results"] == []
+    assert data["metadata"]["row_count"] == 0
+    assert "0 block rows" in data["metadata"]["warning"]
+    assert "AND" in data["metadata"]["warning"]
+
+
+@pytest.mark.parametrize(
+    ("config", "warns"),
+    [
+        ("filter: ['missing/**']\n", True),
+        ("default_filter: 'missing/**'\n", False),
+    ],
+)
+def test_analyze_metadata_warns_only_for_explicit_config_filter(
+    test_repo: Path, config: str, warns: bool
+) -> None:
+    cfg_dir = test_repo / ".hotspottriage"
+    cfg_dir.mkdir()
+    (cfg_dir / "project.yml").write_text(config)
+    data = json.loads(mcp_server.analyze(str(test_repo), similarity=False))
+    assert "error" not in data
+    assert data["results"] == []
+    assert ("warning" in data["metadata"]) is warns
 
 
 def test_analyze_include_summary_default_absent(test_repo: Path) -> None:

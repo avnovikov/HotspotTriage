@@ -1,6 +1,10 @@
-from pathlib import Path
 import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
 
+import pytest
+
+from hotspottriage.block_churn import compute_one
 from hotspottriage.churn import compute_churn
 from tests.fixtures.build_repo import build_repo
 
@@ -48,3 +52,51 @@ def test_churn_since_filters_recent_commits(tmp_path: Path):
     repo = build_repo(tmp_path / "r")
     churn = compute_churn(repo, since="2099-01-01")
     assert churn == {}
+
+
+def test_date_only_since_starts_at_local_midnight(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TZ", "EST5")
+    # Freeze Git's clock at noon EST to reproduce its bare-date cutoff.
+    now = datetime(2025, 1, 1, 17, tzinfo=timezone.utc)
+    monkeypatch.setenv("GIT_TEST_DATE_NOW", str(int(now.timestamp())))
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-C", str(tmp_path), *args], check=True, capture_output=True)
+
+    git("init", "-q")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.com")
+    git("config", "commit.gpgsign", "false")
+
+    for value, committed_at in enumerate(
+        ["2025-01-01T04:59:59Z", "2025-01-01T05:00:00Z", "2025-01-01T06:00:00Z"]
+    ):
+        monkeypatch.setenv("GIT_AUTHOR_DATE", committed_at)
+        monkeypatch.setenv("GIT_COMMITTER_DATE", committed_at)
+        (tmp_path / "a.py").write_text(f"def f():\n    return {value}\n")
+        git("add", "a.py")
+        git("commit", "-qm", f"Change {value}")
+
+    # Include the midnight and later edits (each +1/-1), but not the previous day.
+    assert compute_churn(tmp_path, since="2025-01-01") == {"a.py": 4}
+    assert compute_one(tmp_path, "a.py", 1, 2, "2025-01-01", None) == 4
+
+
+@pytest.mark.parametrize("since", ["2025-01-01T00:00:00Z", "2025-01-01 12:00", "2 days ago"])
+def test_churn_passes_other_since_and_until_syntax_to_git(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, since: str
+) -> None:
+    git_calls: list[list[str]] = []
+
+    def capture_git(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        git_calls.append(command)
+        return subprocess.CompletedProcess(command, 0, stdout="")
+
+    monkeypatch.setattr(subprocess, "run", capture_git)
+    until = "2025-01-02"
+    compute_churn(tmp_path, since=since, until=until)
+    compute_one(tmp_path, "a.py", 1, 2, since, until)
+
+    assert [command[-2:] for command in git_calls] == [[f"--since={since}", f"--until={until}"]] * 2

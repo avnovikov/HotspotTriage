@@ -27,6 +27,8 @@ from typing import Callable, Iterable, Iterator
 
 import pathspec
 
+from hotspottriage.statistic_row import Statistic
+
 
 def normalize_filter_pattern(pattern: str) -> str:
     """Normalise one gitignore-style filter token for repo-relative paths.
@@ -70,6 +72,20 @@ def make_filter(patterns: Iterable[str]) -> Callable[[str], bool]:
         return all((spec.match_file(path) ^ negated) for spec, negated in compiled)
 
     return keep
+
+
+def empty_filter_warning(
+    explicit_patterns: Iterable[str], rows: Iterable[Statistic]
+) -> str | None:
+    """Explain an empty block result when an explicit filter was applied."""
+    if not any(pattern and pattern.strip() for pattern in explicit_patterns):
+        return None
+    if any(row.score_band != "aggregate" for row in rows):
+        return None
+    return (
+        "Filter yielded 0 block rows. Check the paths and glob syntax; "
+        "glob filters combine patterns with AND."
+    )
 
 
 # --- Directory prefix ignores ---------------------------------------------
