@@ -310,6 +310,14 @@ def main(argv: list[str] | None = None) -> int:
                     results_full = _run_analysis(cb)
             else:
                 results_full = _run_analysis(None)
+            warning = filtering.empty_filter_warning(
+                cfg["filter"],
+                has_block_rows=any(
+                    not row.path.startswith("__") for row in results_full
+                ),
+            )
+            if warning is not None:
+                print(f"warning: {warning}", file=sys.stderr)
             results = stats.sort_and_limit(
                 results_full, by=cfg["sort"], limit=cfg["limit"]
             )

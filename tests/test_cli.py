@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from hotspottriage.config import DEFAULTS
 from hotspottriage.output import display_headers
 
@@ -208,13 +210,48 @@ def test_cli_filter_excludes(tmp_path: Path):
     r = _run([str(repo), "--no-similarity", "--filter", "!c/**", "-f", "json"])
     assert r.returncode == 0, r.stderr
     assert _repo_files_from_rows(_cli_json_rows(r.stdout)) == {"a.py", "b.py"}
+    assert "0 block rows" not in r.stderr
+
+
+def test_cli_warns_on_empty_filter_result_on_stderr(tmp_path: Path):
+    repo = build_repo(tmp_path / "r")
+    r = _run([str(repo), "--no-similarity", "--filter", "a.py,b.py", "-f", "json"])
+    assert r.returncode == 0, r.stderr
+    payload = _cli_json_envelope(r.stdout)
+    assert payload["results"] == []
+    assert "warning" not in payload
+    assert "0 block rows" in r.stderr
+    assert "AND" in r.stderr
+
+
+@pytest.mark.parametrize(
+    ("config", "warns"),
+    [
+        ("filter: ['missing/**']\n", True),
+        ("default_filter: 'missing/**'\n", False),
+    ],
+)
+def test_cli_warns_only_for_explicit_config_filter(
+    tmp_path: Path, config: str, warns: bool
+) -> None:
+    repo = build_repo(tmp_path / "r")
+    cfg_dir = repo / ".hotspottriage"
+    cfg_dir.mkdir()
+    (cfg_dir / "project.yml").write_text(config)
+    r = _run_with_repo_config(repo, ["--no-similarity", "-f", "json"])
+    assert r.returncode == 0, r.stderr
+    assert _cli_json_rows(r.stdout) == []
+    assert ("0 block rows" in r.stderr) is warns
 
 
 def test_cli_limit(tmp_path: Path):
     repo = build_repo(tmp_path / "r")
-    r = _run([str(repo), "--no-similarity", "-f", "json", "-l", "1"])
+    r = _run(
+        [str(repo), "--filter", "*.py", "--no-similarity", "-f", "json", "-l", "1"]
+    )
     assert r.returncode == 0, r.stderr
     assert len(_cli_json_rows(r.stdout)) == 1
+    assert "0 block rows" not in r.stderr
 
 
 def test_cli_sort_by_file(tmp_path: Path):

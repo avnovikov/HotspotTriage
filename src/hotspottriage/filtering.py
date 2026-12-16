@@ -72,6 +72,18 @@ def make_filter(patterns: Iterable[str]) -> Callable[[str], bool]:
     return keep
 
 
+def empty_filter_warning(
+    explicit_patterns: Iterable[str], *, has_block_rows: bool
+) -> str | None:
+    """Explain an empty block result when an explicit filter was applied."""
+    if has_block_rows or not any(p and p.strip() for p in explicit_patterns):
+        return None
+    return (
+        "Filter yielded 0 block rows. Check the paths and glob syntax; "
+        "glob filters combine patterns with AND."
+    )
+
+
 # --- Directory prefix ignores ---------------------------------------------
 
 

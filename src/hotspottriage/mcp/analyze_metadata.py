@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from hotspottriage import stats
+from hotspottriage import filtering, stats
 from hotspottriage.mcp.block_row_utils import normal_block_stat_count
 from hotspottriage.mcp.config_fingerprint import config_fingerprint
 from hotspottriage.mcp.filter_paths import effective_mcp_filter_patterns
@@ -37,7 +37,7 @@ def build_analyze_metadata(
     row_count = normal_block_stat_count(results_full)
     truncated = normal_block_stat_count(results_limited) < row_count
 
-    return {
+    metadata: dict[str, Any] = {
         "git_head": git_head,
         "git_branch": git_branch,
         "analyzed_at": at,
@@ -47,3 +47,11 @@ def build_analyze_metadata(
         "truncated": truncated,
         "config_fingerprint": config_fingerprint(cfg),
     }
+    # Snapshot rows are loaded as stored; the current filter did not select them.
+    if snapshot_commit_full is None:
+        warning = filtering.empty_filter_warning(
+            cfg.get("filter", []), has_block_rows=row_count > 0
+        )
+        if warning is not None:
+            metadata["warning"] = warning
+    return metadata
