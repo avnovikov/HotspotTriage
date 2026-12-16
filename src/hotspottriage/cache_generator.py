@@ -1,6 +1,6 @@
 """Generate comprehensive cache of codebase metrics.
 
-Uses MCP ``analyze`` / ``cache_status`` for block metrics and cache stats;
+Uses ``mcp.cached_analysis`` / ``mcp.cache_inspect`` for block metrics and cache stats;
 class/method structure comes from :func:`extract_class_method_structure`.
 
 This module provides a function to build a complete cache snapshot including:
@@ -21,6 +21,8 @@ from typing import Any
 from hotspottriage import blocks as _blocks
 from hotspottriage import config as _config
 from hotspottriage import discovery, filtering
+from hotspottriage.mcp.cache_inspect import inspect_cache
+from hotspottriage.mcp.cached_analysis import run_cached_block_analysis_dict
 
 logger = logging.getLogger(__name__)
 
@@ -132,9 +134,7 @@ def generate_full_cache(
         if progress_callback:
             progress_callback("Initializing block-level cache", 0, 1)
         try:
-            from hotspottriage import mcp_server as _mcp_server
-
-            blocks_data = _mcp_server.run_cached_block_analysis_dict(
+            blocks_data = run_cached_block_analysis_dict(
                 target=target,
                 filter=filter,
                 score_metrics=score_metrics,
@@ -178,10 +178,7 @@ def generate_full_cache(
             print("  📁 Checking cache status...")
         if progress_callback:
             progress_callback("Checking cache status", 0, 1)
-        from hotspottriage import mcp_server as _mcp_server
-
-        status_result = _mcp_server.cache_status(target=target)
-        status_data = json.loads(status_result)
+        status_data = inspect_cache(target)
 
         result["cache_status"] = status_data
         if verbose:

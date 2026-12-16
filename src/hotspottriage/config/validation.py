@@ -8,10 +8,21 @@ from hotspottriage import filtering as _filtering
 from hotspottriage import normalize as _normalize
 from hotspottriage import output as _output
 from hotspottriage import score_metrics as _score_metrics
-from .defaults import (
-    _SMELL_POSITIVE_INT_CONFIG_KEYS,
-    _VALID_GRANULARITY,
-    _VALID_LOG_LEVELS,
+
+_VALID_LOG_LEVELS = ("debug", "info", "warning", "error")
+_VALID_GRANULARITY = ("file", "block")
+
+_SMELL_POSITIVE_INT_CONFIG_KEYS: tuple[str, ...] = (
+    "smell_max_statements",
+    "smell_max_attributes",
+    "smell_max_public_methods",
+    "smell_max_args",
+    "smell_max_branches",
+    "smell_min_public_methods",
+    "smell_max_comment_block_lines",
+    "smell_data_class_min_attributes",
+    "smell_speculative_generality_min_hits",
+    "smell_trivial_wrapper_max_sloc",
 )
 
 

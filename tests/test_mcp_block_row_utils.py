@@ -1,7 +1,6 @@
 """Tests for :mod:`hotspottriage.mcp.block_row_utils`."""
 
 from hotspottriage.mcp.block_row_utils import (
-    block_metric_row_repo_file,
     block_statistic_file_segment,
     is_block_row_for_delta,
     is_synthetic_block_statistic,

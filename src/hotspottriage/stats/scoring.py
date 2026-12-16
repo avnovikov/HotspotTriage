@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from math import prod
-from typing import Any, Iterable
+from typing import Iterable
 
 
 def product_score(

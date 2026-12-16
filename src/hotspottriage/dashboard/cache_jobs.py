@@ -9,6 +9,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable, Protocol
 
+from hotspottriage import cache_generator as _cache_generator
 from hotspottriage.dashboard.cache_http import CacheJob, slim_cache_job_result
 from hotspottriage.discovery import is_git_url
 
@@ -164,9 +165,6 @@ def enqueue_cache_generation_job(
     jobs: dict[str, CacheJob],
     jobs_lock: threading.Lock,
 ) -> str:
-    # Local import avoids import-time cycle with cache_generator / mcp_server consumers.
-    from hotspottriage import cache_generator as _cache_generator  # noqa: PLC0415
-
     job_id = str(uuid.uuid4())
     job = CacheJob(
         job_id=job_id,

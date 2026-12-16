@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Iterable
 
 from hotspottriage import block_churn as _block_churn
 from hotspottriage import block_similarity as _block_similarity

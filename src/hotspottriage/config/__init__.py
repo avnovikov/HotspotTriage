@@ -31,9 +31,6 @@ from .defaults import (
     PROJECT_CONFIG_FILENAME,
     PROJECT_GITIGNORE_FILENAME,
     PROJECT_LOCAL_CONFIG_FILENAME,
-    _SMELL_POSITIVE_INT_CONFIG_KEYS,
-    _VALID_GRANULARITY,
-    _VALID_LOG_LEVELS,
 )
 from .loading import (
     apply_mcp_dashboard_cli_overrides,
@@ -59,6 +56,9 @@ from .overrides import (
 )
 from .scaffolding import init_config
 from .validation import (
+    _SMELL_POSITIVE_INT_CONFIG_KEYS,
+    _VALID_GRANULARITY,
+    _VALID_LOG_LEVELS,
     validate,
     _dashboard_section_mapping,
     _validate_block_directories_exclusion,

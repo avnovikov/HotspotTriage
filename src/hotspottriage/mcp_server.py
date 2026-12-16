@@ -13,8 +13,6 @@ from contextlib import asynccontextmanager
 import json
 import logging
 import sys
-import threading
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -27,27 +25,18 @@ from hotspottriage.dashboard.log_handler import MemoryLogHandler
 from hotspottriage.dashboard.server import DashboardServer
 from hotspottriage.dashboard.instance_lock import find_running_dashboard_for_project
 from hotspottriage.dashboard.stats import StatsCollector
-from hotspottriage import discovery, stats
 from hotspottriage import revision_cache as _rev_cache
-from hotspottriage.mcp.analyze_args import resolve_analyze_inputs
-from hotspottriage.mcp.analyze_metadata import build_analyze_metadata
-from hotspottriage.mcp.analyze_orchestration import run_live_analysis, run_snapshot_compare
-from hotspottriage.mcp.analyze_request import AnalyzeRequest
-from hotspottriage.mcp.analyze_summary import build_mcp_analyze_summary
-from hotspottriage.mcp.block_result_serialization import block_analysis_results_as_dicts
-from hotspottriage.mcp.block_row_utils import synthetic_block_row_dicts as _synthetic_block_row_dicts
-from hotspottriage.mcp.cache_warmup import initialize_repository_cache
-from hotspottriage.mcp.dashboard_publish import (
-    publish_block_metrics_to_dashboard,
-    publish_manager_rows_to_dashboard,
-)
+from hotspottriage.mcp.cache_inspect import inspect_cache
+from hotspottriage.mcp.cached_analysis import run_cached_block_analysis_dict
 from hotspottriage.mcp.errors import mcp_classify_exception as _mcp_classify_exception
 from hotspottriage.mcp.errors import mcp_tool_error as _mcp_tool_error
 from hotspottriage.mcp.init_paths import paths_written_as_str_list
 from hotspottriage.mcp.local_target import local_repo_path_or_error
-from hotspottriage.mcp.repo_filter import build_repo_keep_predicate as _build_repo_keep_predicate
+from hotspottriage.mcp.runtime_state import (
+    register_dashboard_getter,
+    shutdown_all_cache_managers as _shutdown_all_cache_managers,
+)
 from hotspottriage.mcp.target import resolve_mcp_target as _resolve_mcp_target_impl
-from hotspottriage.path_utils import resolve_local_repo_path
 from hotspottriage.username_privacy import UsernameRedactingFormatter
 
 logger = logging.getLogger(__name__)
@@ -59,9 +48,6 @@ _mcp_default_target: str | None = None
 _dashboard_stats = StatsCollector()
 # Live dashboard instance when MCP enables the FastAPI server (block metrics publishing).
 _dashboard_server_instance: DashboardServer | None = None
-# Per-repo BlockCacheManagers, keyed by resolved repo path string.
-_cache_managers: dict[str, _cache.BlockCacheManager] = {}
-_cache_managers_lock = threading.Lock()
 _dashboard_log_handler = MemoryLogHandler(
     max_records=int(_config.DEFAULTS["dashboard"]["max_log_records"])
 )
@@ -79,24 +65,7 @@ def _get_dashboard_instance() -> DashboardServer | None:
     return _dashboard_server_instance
 
 
-def _get_cache_manager(repo: Path) -> _cache.BlockCacheManager:
-    """Return (or create) the BlockCacheManager for *repo* (thread-safe)."""
-    key = str(repo.resolve())
-    with _cache_managers_lock:
-        mgr = _cache_managers.get(key)
-        if mgr is None:
-            mgr = _cache.BlockCacheManager(repo, flush_interval_s=15.0)
-            mgr.start_periodic_flush()
-            _cache_managers[key] = mgr
-        return mgr
-
-
-def _shutdown_all_cache_managers() -> None:
-    """Stop periodic flush on all managers (called at MCP shutdown)."""
-    with _cache_managers_lock:
-        for mgr in _cache_managers.values():
-            mgr.stop()
-        _cache_managers.clear()
+register_dashboard_getter(_get_dashboard_instance)
 
 
 def _ensure_root_logging_configured() -> None:
@@ -244,173 +213,6 @@ def _parse_mcp_dashboard_argv() -> argparse.Namespace:
     return args
 
 
-def _format_block_analysis_payload(
-    analysis_root: str,
-    cfg: dict[str, Any],
-    results_full: list[stats.Statistic],
-    *,
-    compact: bool,
-    progress_callback: Callable[[str, int, int], None] | None,
-    deltas: dict[str, Any] | None = None,
-    head_sha: str | None = None,
-    git_repo: Path | None = None,
-    snapshot_commit_full: str | None = None,
-    include_summary: bool = False,
-) -> dict[str, Any]:
-    """Publish + limit + cache + optional compact rows (shared MCP analyze path)."""
-    publish_block_metrics_to_dashboard(
-        analysis_root,
-        results_full,
-        cfg,
-        get_dashboard_instance=_get_dashboard_instance,
-    )
-    results = stats.sort_and_limit(results_full, by=cfg["sort"], limit=cfg["limit"])
-
-    cache_info = initialize_repository_cache(
-        analysis_root,
-        cfg,
-        get_cache_manager=_get_cache_manager,
-        progress_callback=progress_callback,
-    )
-    publish_manager_rows_to_dashboard(
-        analysis_root,
-        cfg,
-        get_dashboard_instance=_get_dashboard_instance,
-        get_cache_manager=_get_cache_manager,
-        build_keep_predicate=_build_repo_keep_predicate,
-        synthetic_block_rows=_synthetic_block_row_dicts(results_full),
-    )
-
-    results_list = block_analysis_results_as_dicts(
-        results, compact=compact, merged_config=cfg
-    )
-    metadata = build_analyze_metadata(
-        cfg,
-        analysis_root,
-        results_full,
-        results,
-        git_repo=git_repo,
-        snapshot_commit_full=snapshot_commit_full,
-    )
-
-    out: dict[str, Any] = {
-        "metadata": metadata,
-        "results": results_list,
-        "cache": cache_info,
-    }
-    if include_summary:
-        out["summary"] = build_mcp_analyze_summary(results_full)
-    if deltas is not None:
-        out["deltas"] = deltas
-    if head_sha is not None:
-        out["head_sha"] = head_sha
-    return out
-
-
-def _run_cached_block_analysis_impl(req: AnalyzeRequest) -> dict[str, Any]:
-    """Run cache-backed block analysis from a typed :class:`AnalyzeRequest`."""
-    inputs = resolve_analyze_inputs(
-        req.target,
-        path_filter=req.path_filter,
-        score_metrics=req.score_metrics,
-        limit=req.limit,
-        since=req.since,
-        until=req.until,
-        respect_gitignore=req.respect_gitignore,
-        ignore_dir=req.ignore_dir,
-        similarity=req.similarity,
-        compact=req.compact,
-        sort=req.sort,
-        config_overrides=req.config_overrides,
-        before_sha=req.before_sha,
-        after_sha=req.after_sha,
-        include_summary=req.include_summary,
-    )
-
-    if inputs.before_sha and inputs.after_sha:
-        after_rows, deltas, after_resolved = run_snapshot_compare(inputs)
-        return _format_block_analysis_payload(
-            str(inputs.local_repo),
-            inputs.cfg,
-            after_rows,
-            compact=inputs.compact,
-            progress_callback=req.progress_callback,
-            deltas=deltas,
-            head_sha=after_resolved,
-            git_repo=inputs.local_repo,
-            snapshot_commit_full=after_resolved,
-            include_summary=inputs.include_summary,
-        )
-
-    results_full, head_sha_val, deltas = run_live_analysis(
-        inputs,
-        get_cache_manager=_get_cache_manager,
-        progress_callback=req.progress_callback,
-    )
-
-    return _format_block_analysis_payload(
-        inputs.analysis_root,
-        inputs.cfg,
-        results_full,
-        compact=inputs.compact,
-        progress_callback=req.progress_callback,
-        deltas=deltas,
-        head_sha=head_sha_val,
-        git_repo=inputs.local_repo,
-        snapshot_commit_full=None,
-        include_summary=inputs.include_summary,
-    )
-
-
-def run_cached_block_analysis_dict(
-    target: str,
-    *,
-    filter: str | None = None,
-    score_metrics: str | None = None,
-    limit: int | None = None,
-    since: str | None = None,
-    until: str | None = None,
-    respect_gitignore: bool = True,
-    ignore_dir: str | None = None,
-    similarity: bool | None = None,
-    compact: bool = True,
-    sort: str = "score",
-    progress_callback: Callable[[str, int, int], None] | None = None,
-    config_overrides: dict[str, Any] | None = None,
-    before_sha: str | None = None,
-    after_sha: str | None = None,
-    include_summary: bool = False,
-) -> dict[str, Any]:
-    """Block-level analysis + cache warm-up; returns dict with ``metadata``, ``results``, ``cache`` (not JSON).
-
-    Optional ``progress_callback(label, done, total)`` mirrors
-    :func:`hotspottriage.stats.build_block_stats` progress events.
-
-    Local repositories record a **revision snapshot** on each successful analyze
-    (``revisions.pkl``).  ``before_sha`` / ``after_sha`` compare cached snapshots
-    only — HotspotTriage never checks out another revision.
-    """
-    req = AnalyzeRequest.from_tool_kwargs(
-        target,
-        filter=filter,
-        score_metrics=score_metrics,
-        limit=limit,
-        since=since,
-        until=until,
-        respect_gitignore=respect_gitignore,
-        ignore_dir=ignore_dir,
-        similarity=similarity,
-        compact=compact,
-        sort=sort,
-        progress_callback=progress_callback,
-        config_overrides=config_overrides,
-        before_sha=before_sha,
-        after_sha=after_sha,
-        include_summary=include_summary,
-    )
-    return _run_cached_block_analysis_impl(req)
-
-
 @mcp.tool()
 def analyze(
     target: str = "",
@@ -500,7 +302,7 @@ def analyze(
     except ValueError as e:
         return _mcp_tool_error("INVALID_TARGET", str(e))
     try:
-        req = AnalyzeRequest.from_tool_kwargs(
+        response = run_cached_block_analysis_dict(
             resolved,
             filter=filter,
             score_metrics=score_metrics,
@@ -516,7 +318,6 @@ def analyze(
             after_sha=after_sha,
             include_summary=include_summary,
         )
-        response = _run_cached_block_analysis_impl(req)
         return json.dumps(response, indent=2)
     except Exception as e:
         logger.exception("Cache-backed analysis failed")
@@ -535,52 +336,11 @@ def cache_status(target: str = "") -> str:
         JSON with cache statistics (size, entries, age)
     """
     try:
-        raw = _resolve_mcp_target(target).strip()
-        repo_or_err = local_repo_path_or_error(
-            raw,
-            tool="cache_status",
-            remote_message=(
-                "cache_status requires a local repository path, not a remote URL"
-            ),
-        )
-        if isinstance(repo_or_err, str):
-            return repo_or_err
-        repo_path = repo_or_err
-        cache_dir = _cache.cache_path_for(repo_path)
-
-        if not cache_dir.exists():
-            return json.dumps({
-                "status": "empty",
-                "message": "No cache directory found",
-                "cache_dir": str(cache_dir),
-                "entries": 0,
-                "size_bytes": 0,
-            })
-
-        cache_file = cache_dir / _cache._CACHE_FILE
-        entries = 0
-        size_bytes = 0
-
-        if cache_file.exists():
-            size_bytes = cache_file.stat().st_size
-            rows = _cache.load_block_results(repo_path)
-            entries = len(rows) if rows else 0
-
-        return json.dumps({
-            "status": "ok",
-            "cache_dir": str(cache_dir),
-            "entries": entries,
-            "size_bytes": size_bytes,
-            "cache_file": str(cache_file) if cache_file.exists() else None,
-        })
-
+        resolved = _resolve_mcp_target(target)
     except ValueError as e:
         code, err_msg, det = _mcp_classify_exception(e)
         return _mcp_tool_error(code, err_msg, details=det)
-    except Exception as e:
-        logger.exception("Cache status check failed")
-        code, err_msg, det = _mcp_classify_exception(e)
-        return _mcp_tool_error(code, err_msg, details=det)
+    return json.dumps(inspect_cache(resolved))
 
 
 @mcp.tool()

@@ -17,7 +17,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from hotspottriage.dashboard.block_metrics_store import BlockMetricsStore
-from hotspottriage.dashboard.cache_http import CacheJob, slim_cache_job_result
+from hotspottriage.dashboard.cache_http import CacheJob
 from hotspottriage.dashboard.cache_jobs import find_free_port
 from hotspottriage.dashboard.config_patch_store import ConfigPatchStore
 from hotspottriage.dashboard.instance_lock import (

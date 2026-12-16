@@ -8,7 +8,6 @@ from hotspottriage.config import DEFAULTS
 from hotspottriage.stats import (
     BlockSimilarityConfig,
     BlockStatsRuntime,
-    FileStatsRun,
     Statistic,
     _ratio,
     aggregate_by_directory,

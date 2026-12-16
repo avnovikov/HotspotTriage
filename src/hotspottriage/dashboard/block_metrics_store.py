@@ -10,6 +10,7 @@ from hotspottriage import cache as _cache
 from hotspottriage import config as _config
 from hotspottriage import stats as _stats_mod
 from hotspottriage.discovery import is_git_url
+from hotspottriage.mcp.runtime_state import get_cache_manager
 
 logger = logging.getLogger(__name__)
 
@@ -117,10 +118,7 @@ class BlockMetricsStore:
             has_rows = bool(self._rows)
         if not has_rows:
             try:
-                # Lazy import avoids import-time cycle with mcp_server (which imports DashboardServer).
-                from hotspottriage.mcp_server import _get_cache_manager  # noqa: PLC0415
-
-                mgr = _get_cache_manager(repo)
+                mgr = get_cache_manager(repo)
                 live_rows = mgr.get_all_rows()
                 if live_rows:
                     self.publish(live_rows, analysis_repo=repo)
