@@ -10,6 +10,7 @@ from typing import Any
 # go here; one-shot flags like --config / --no-config are handled in cli.py.
 _CLI_TO_CONFIG: dict[str, str] = {
     "filter": "filter",
+    "filter_mode": "filter_mode",
     "no_default_filter": "no_default_filter",
     "score": "score_metrics",
     "format": "format",

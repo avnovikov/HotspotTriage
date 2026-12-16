@@ -21,6 +21,7 @@ from typing import Any
 from hotspottriage import blocks as _blocks
 from hotspottriage import config as _config
 from hotspottriage import discovery, filtering
+from hotspottriage.mcp.analyze_config import build_analyze_config
 from hotspottriage.mcp.cache_inspect import inspect_cache
 from hotspottriage.mcp.cached_analysis import run_cached_block_analysis_dict
 
@@ -31,21 +32,21 @@ def extract_class_method_structure(
     target: str,
     filter: str | None = None,
     progress_callback: Callable[[str, int, int], None] | None = None,
+    *,
+    config_overrides: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Build file/class/method line-range rows (used by cache generation, not MCP)."""
-    cfg = _config.DEFAULTS.copy()
-    if filter:
-        cfg["filter"] = [f.strip() for f in filter.split(",")]
+    cfg = build_analyze_config(target, path_filter=filter, config_overrides=config_overrides)
+    # Preserve the standalone indexer's historical default selection.
+    if cfg["filter_mode"] == "auto":
+        cfg = _config.DEFAULTS.copy()
+        if filter:
+            cfg["filter"] = [f.strip() for f in filter.split(",")]
 
     with discovery.resolve_target(target) as repo:
-        patterns = list(cfg["filter"])
-        if not cfg["no_default_filter"]:
-            patterns.append(cfg["default_filter"])
-
-        glob_keep = filtering.make_filter(patterns)
         keep = filtering.make_tracked_path_predicate(
             repo,
-            glob_keep=glob_keep,
+            glob_keep=filtering.make_configured_glob_filter(cfg),
             ignore_directories=cfg["ignore_directories"],
             respect_gitignore=cfg["respect_gitignore"],
         )
@@ -161,7 +162,10 @@ def generate_full_cache(
             progress_callback("Analyzing class/method structure", 0, 1)
         try:
             classes_data = extract_class_method_structure(
-                target, filter=filter, progress_callback=progress_callback
+                target,
+                filter=filter,
+                progress_callback=progress_callback,
+                config_overrides=config_overrides,
             )
         except Exception as e:
             result["classes"] = {"error": str(e)}
