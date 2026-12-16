@@ -183,6 +183,7 @@ class RevisionCacheManager:
             try:
                 os.unlink(tmp)
             except OSError:
+                # Best-effort cleanup of the temp file after a failed replace.
                 pass
             raise
 

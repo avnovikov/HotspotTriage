@@ -1,7 +1,6 @@
 """File-level statistics: complexity, churn, smells, product score."""
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable

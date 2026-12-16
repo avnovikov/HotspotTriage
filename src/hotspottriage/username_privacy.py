@@ -38,6 +38,7 @@ def username_redaction_tokens() -> tuple[str, ...]:
             if leaf and leaf not in {".", ".."}:
                 candidates.append(leaf)
         except OSError:
+            # HOME/USERPROFILE may be malformed; skip leaf username hint.
             pass
 
     seen: set[str] = set()

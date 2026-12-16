@@ -10,6 +10,7 @@ import pytest
 
 import hotspottriage.mcp_server as mcp_server
 from hotspottriage import config as _config
+from hotspottriage import stats as ht_stats
 from hotspottriage.mcp.analyze_config import (
     build_analyze_config as _build_analyze_config,
     effective_similarity_enabled_for_mcp_analyze,
@@ -29,42 +30,42 @@ def test_effective_similarity_helper_explicit_and_defaults() -> None:
 
 def test_mcp_analyze_filtered_defaults_similarity_off(monkeypatch, test_repo):
     captured: dict[str, bool | None] = {}
-    _orig = mcp_server.stats.build_block_stats
+    _orig = ht_stats.build_block_stats
 
     def _spy(repo, files, score_metrics, *a, **kw):
         sim = kw.get("similarity")
         captured["similarity_enabled"] = sim.enabled if sim is not None else None
         return _orig(repo, files, score_metrics, *a, **kw)
 
-    monkeypatch.setattr(mcp_server.stats, "build_block_stats", _spy)
+    monkeypatch.setattr(ht_stats, "build_block_stats", _spy)
     mcp_server.analyze(str(test_repo), filter="example.py", compact=True)
     assert captured["similarity_enabled"] is False
 
 
 def test_mcp_analyze_unfiltered_defaults_similarity_on(monkeypatch, test_repo):
     captured: dict[str, bool | None] = {}
-    _orig = mcp_server.stats.build_block_stats
+    _orig = ht_stats.build_block_stats
 
     def _spy(repo, files, score_metrics, *a, **kw):
         sim = kw.get("similarity")
         captured["similarity_enabled"] = sim.enabled if sim is not None else None
         return _orig(repo, files, score_metrics, *a, **kw)
 
-    monkeypatch.setattr(mcp_server.stats, "build_block_stats", _spy)
+    monkeypatch.setattr(ht_stats, "build_block_stats", _spy)
     mcp_server.analyze(str(test_repo), compact=True)
     assert captured["similarity_enabled"] is True
 
 
 def test_mcp_analyze_filtered_explicit_similarity_true(monkeypatch, test_repo):
     captured: dict[str, bool | None] = {}
-    _orig = mcp_server.stats.build_block_stats
+    _orig = ht_stats.build_block_stats
 
     def _spy(repo, files, score_metrics, *a, **kw):
         sim = kw.get("similarity")
         captured["similarity_enabled"] = sim.enabled if sim is not None else None
         return _orig(repo, files, score_metrics, *a, **kw)
 
-    monkeypatch.setattr(mcp_server.stats, "build_block_stats", _spy)
+    monkeypatch.setattr(ht_stats, "build_block_stats", _spy)
     mcp_server.analyze(
         str(test_repo), filter="example.py", compact=True, similarity=True
     )
