@@ -310,10 +310,7 @@ def main(argv: list[str] | None = None) -> int:
                     results_full = _run_analysis(cb)
             else:
                 results_full = _run_analysis(None)
-            warning = filtering.empty_filter_warning(
-                cfg["filter"],
-                has_block_rows=any(row.score_band != "aggregate" for row in results_full),
-            )
+            warning = filtering.empty_filter_warning(cfg["filter"], results_full)
             if warning is not None:
                 print(f"warning: {warning}", file=sys.stderr)
             results = stats.sort_and_limit(
