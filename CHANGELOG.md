@@ -9,6 +9,10 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+### Added
+- Opt-in `any` filter mode for matching multiple wildcard includes without
+  relaxing exclusions or the default Python filter (#190).
+
 ### Fixed
 - Treat a date-only `since` as midnight in the local timezone for churn calculations
   (#213). The live block cache rebuilds; existing revision snapshots are preserved.

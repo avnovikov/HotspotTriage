@@ -314,6 +314,27 @@ def test_analyze_with_multiple_literal_file_filters_returns_union(test_repo):
     assert "helper.py" in result_paths
 
 
+def test_analyze_any_mode_unions_globs_and_reports_the_mode(test_repo):
+    data = json.loads(mcp_server.analyze(
+        str(test_repo),
+        filter="**/example.py,**/helper.py",
+        filter_mode="any",
+    ))
+    assert {row["file"] for row in data["results"]} == {"example.py", "helper.py"}
+    assert data["metadata"]["filter_mode"] == "any"
+    assert data["metadata"]["filter_applied"][-1] == "**/*.py"
+    assert "warning" not in data["metadata"]
+
+
+def test_analyze_all_mode_disables_legacy_literal_union(test_repo):
+    data = json.loads(mcp_server.analyze(
+        str(test_repo), filter="example.py,helper.py", filter_mode="all",
+    ))
+    assert data["results"] == []
+    assert data["metadata"]["filter_mode"] == "all"
+    assert "AND" in data["metadata"]["warning"]
+
+
 def test_init_config_project(test_repo):
     """Test project config initialization."""
     result = mcp_server.init_config(str(test_repo), is_global=False)

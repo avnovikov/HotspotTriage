@@ -49,7 +49,12 @@ def build_analyze_metadata(
     }
     # Snapshot rows are loaded as stored; the current filter did not select them.
     if snapshot_commit_full is None:
-        warning = filtering.empty_filter_warning(cfg.get("filter", []), results_full)
+        filter_mode = cfg.get("filter_mode", "auto")
+        if filter_mode != "auto":
+            metadata["filter_mode"] = filter_mode
+        warning = filtering.empty_filter_warning(
+            cfg.get("filter", []), results_full, match_any=filter_mode == "any"
+        )
         if warning is not None:
             metadata["warning"] = warning
     return metadata

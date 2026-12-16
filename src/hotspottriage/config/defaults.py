@@ -17,6 +17,7 @@ PROJECT_GITIGNORE_FILENAME = ".gitignore"
 # Single source of truth for every configurable setting.
 DEFAULTS: dict[str, Any] = {
     "filter": [],
+    "filter_mode": "auto",
     "no_default_filter": False,
     "default_filter": "**/*.py",
     "score_metrics": ["decayed_churn_per_sloc", "cyclomatic"],

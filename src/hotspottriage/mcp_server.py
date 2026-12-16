@@ -26,6 +26,7 @@ from hotspottriage.dashboard.server import DashboardServer
 from hotspottriage.dashboard.instance_lock import find_running_dashboard_for_project
 from hotspottriage.dashboard.stats import StatsCollector
 from hotspottriage import revision_cache as _rev_cache
+from hotspottriage.filtering import FilterMode
 from hotspottriage.mcp.cache_inspect import inspect_cache
 from hotspottriage.mcp.cached_analysis import run_cached_block_analysis_dict
 from hotspottriage.mcp.errors import mcp_classify_exception as _mcp_classify_exception
@@ -229,6 +230,7 @@ def analyze(
     before_sha: str | None = None,
     after_sha: str | None = None,
     include_summary: bool = False,
+    filter_mode: FilterMode | None = None,
 ) -> str:
     """Analyze a repository: block-level metrics, disk cache, and dashboard publish.
 
@@ -259,9 +261,10 @@ def analyze(
             config. Example: ``**/dashboard/*.py`` matches dashboard dirs at any depth;
             ``src/**,!**/test_*`` includes ``src`` but excludes ``test_*`` paths.
 
-            **CLI / cache-generator note:** The ``hotspottriage`` CLI and
-            ``generate_cache`` always use glob AND mode; the OR shortcut exists only
-            for this MCP ``analyze`` path (``build_repo_keep_predicate`` in ``mcp.repo_filter``).
+        filter_mode: ``any`` matches at least one positive glob; ``all`` requires
+            all positive globs. In both modes, exclusions and the default filter
+            still apply. ``auto`` keeps the legacy behavior described under
+            ``filter``. Omit to use the configured mode (default ``auto``).
         score_metrics: Comma-separated metrics for scoring (default: churn_per_sloc,cyclomatic)
         limit: Maximum number of block rows returned
         sort: 'score' (default) or 'file'
@@ -317,6 +320,7 @@ def analyze(
             before_sha=before_sha,
             after_sha=after_sha,
             include_summary=include_summary,
+            config_overrides={"filter_mode": filter_mode} if filter_mode is not None else None,
         )
         return json.dumps(response, indent=2)
     except Exception as e:

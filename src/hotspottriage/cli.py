@@ -51,11 +51,12 @@ def _build_analyze_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--filter",
         default=None,
-        help=(
-            "comma-separated gitignore-style patterns (AND with each other and the "
-            "default filter unless --no-default-filter; '!' negates). MCP analyze "
-            "uses OR for two+ all-literal paths only — see docs/agent-hotspottriage-score-check.md"
-        ),
+        help="comma-separated gitignore-style patterns; '!' excludes matching paths",
+    )
+    p.add_argument(
+        "--filter-mode",
+        choices=filtering.FILTER_MODES,
+        help="match all inclusion patterns (default) or any; exclusions still apply",
     )
     p.add_argument(
         "--no-default-filter",
@@ -263,14 +264,9 @@ def main(argv: list[str] | None = None) -> int:
         with discovery.resolve_target(args.target) as repo:
             cfg = _resolve_config(args, target_path=repo)
 
-            patterns = list(cfg["filter"])
-            if not cfg["no_default_filter"]:
-                patterns.append(cfg["default_filter"])
-
-            glob_keep = filtering.make_filter(patterns)
             keep = filtering.make_tracked_path_predicate(
                 repo,
-                glob_keep=glob_keep,
+                glob_keep=filtering.make_configured_glob_filter(cfg),
                 ignore_directories=cfg["ignore_directories"],
                 respect_gitignore=cfg["respect_gitignore"],
             )
@@ -310,7 +306,9 @@ def main(argv: list[str] | None = None) -> int:
                     results_full = _run_analysis(cb)
             else:
                 results_full = _run_analysis(None)
-            warning = filtering.empty_filter_warning(cfg["filter"], results_full)
+            warning = filtering.empty_filter_warning(
+                cfg["filter"], results_full, match_any=cfg["filter_mode"] == "any"
+            )
             if warning is not None:
                 print(f"warning: {warning}", file=sys.stderr)
             results = stats.sort_and_limit(

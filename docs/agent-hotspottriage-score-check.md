@@ -39,16 +39,30 @@ When an MCP tool in `mcp_server.py` fails, the response is a JSON object:
 
 ## MCP `analyze` `filter` parameter (paths and globs)
 
-Tokens are comma-separated, repo-relative POSIX paths. Matching depends on **what** you pass:
+Tokens are comma-separated, repo-relative POSIX paths or globs. To match **any**
+of several glob patterns, pass `filter_mode: "any"` to MCP or `--filter-mode any`
+to the CLI:
+
+```sh
+hotspottriage . --filter-mode any --filter '**/app.py,**/runner.py,!vendor/**'
+```
+
+This includes either filename, excludes `vendor/`, and still applies the
+default Python filter. With no positive patterns, only the exclusions and the
+default filter apply. Use `filter_mode: "all"` to require every positive glob.
+Both modes are also available as `filter_mode` in project YAML.
+
+In default (`auto`) mode, MCP keeps its existing behavior:
 
 | Situation | Semantics | Example |
 |-----------|------------|---------|
 | **Two or more tokens**, each a **literal path** (no `* ? [ ] { }`) | **OR** — file kept if it equals **any** token | `src/a.py,src/b.py` |
 | **One token** (literal or glob) | **AND** glob mode (with default filter) | `src/hotspottriage/stats.py` |
 | **Any glob** in any token, or **mixed** literal + glob | **AND** across all tokens | `src/**,!**/test_*` |
-| **Literal + glob** in one filter string | **AND** (not “file A or glob B”) — easy to get **empty** results | Prefer two `analyze` calls or a single inclusive glob |
+| **Literal + glob** in one filter string | **AND** (not “file A or glob B”) — can yield **empty** results | Use `filter_mode: "any"` for a union |
 
-**Not the same as the CLI:** `hotspottriage … --filter` and `hotspottriage-cache --filter` always use **AND** glob mode (no literal-path OR shortcut). Only the MCP **`analyze`** tool applies `_build_repo_keep_predicate` in `mcp_server.py`, which implements the OR shortcut above.
+The main CLI defaults to **AND** without MCP’s exact-path shortcut.
+The standalone `hotspottriage-cache` CLI has no `--filter-mode` option.
 
 ## MCP `analyze` response `metadata`
 
@@ -61,7 +75,7 @@ rules), **`row_count`** (non-aggregate block rows before the response
 **`limit`**), **`truncated`**, and **`config_fingerprint`** (SHA-256 digest of the
 merged config for the run). **`results`** and **`cache`** shapes are unchanged;
 **`head_sha`** and **`deltas`** remain optional sibling keys as in the section
-below.
+below. Live responses using `any` or `all` report that mode in `metadata.filter_mode`.
 
 ## MCP `analyze` optional `include_summary`
 

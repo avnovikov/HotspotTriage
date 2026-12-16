@@ -1,4 +1,4 @@
-"""MCP ``analyze`` filter path tokens (literal OR list vs glob AND)."""
+"""MCP ``analyze`` filter tokens and the legacy exact-path shortcut."""
 from __future__ import annotations
 
 from typing import Any
@@ -19,15 +19,25 @@ def normalize_filter_path(path: str) -> str:
     return filtering.normalize_filter_pattern(path)
 
 
+def _explicit_filter_patterns(cfg: dict[str, Any]) -> list[str]:
+    return [pattern.strip() for pattern in cfg.get("filter", []) if pattern and pattern.strip()]
+
+
+def _uses_literal_union(patterns: list[str], mode: str) -> bool:
+    return mode == "auto" and len(patterns) > 1 and all(map(is_literal_filter_path, patterns))
+
+
+def legacy_literal_filter_paths(cfg: dict[str, Any]) -> list[str]:
+    """Return the exact-path union only in the default MCP mode."""
+    patterns = _explicit_filter_patterns(cfg)
+    return patterns if _uses_literal_union(patterns, cfg.get("filter_mode", "auto")) else []
+
+
 def effective_mcp_filter_patterns(cfg: dict[str, Any]) -> list[str]:
     """Return the filter token list actually used by the MCP repo keep predicate."""
-    raw_patterns = [p.strip() for p in cfg.get("filter", []) if p and str(p).strip()]
-    use_literal_list = len(raw_patterns) > 1 and all(
-        is_literal_filter_path(p) for p in raw_patterns
-    )
-    if use_literal_list:
-        return list(raw_patterns)
-    patterns = list(raw_patterns)
+    patterns = _explicit_filter_patterns(cfg)
+    if _uses_literal_union(patterns, cfg.get("filter_mode", "auto")):
+        return patterns
     if not cfg.get("no_default_filter", False):
         df = cfg.get("default_filter")
         if isinstance(df, str) and df.strip():

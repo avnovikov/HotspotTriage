@@ -7,6 +7,7 @@ from hotspottriage.filtering import (
     filter_block_rows_excluding_gitignore,
     is_ignored_by_directory_prefixes,
     is_ignored_by_gitignore,
+    make_configured_glob_filter,
     make_filter,
     make_tracked_path_predicate,
     normalize_directory_prefix,
@@ -33,6 +34,33 @@ def test_no_patterns_keeps_everything():
     keep = make_filter([])
     assert keep("a.py")
     assert keep("src/x/y.py")
+
+
+@pytest.mark.parametrize("no_default_filter", [False, True])
+def test_any_filter_ors_only_positive_user_patterns(no_default_filter):
+    keep = make_configured_glob_filter({
+        "filter": [" **/app.*", "**/runner.py", "./!vendor/**", "./"],
+        "filter_mode": "any",
+        "default_filter": "**/*.py",
+        "no_default_filter": no_default_filter,
+    })
+    assert keep("pkg/app.py")
+    assert keep("runner.py")
+    assert not keep("vendor/app.py")
+    assert not keep("other.py")
+    assert keep("app.js") is no_default_filter
+
+
+def test_any_filter_with_only_exclusions_keeps_other_paths():
+    keep = make_configured_glob_filter({
+        "filter": ["!vendor/**", ""],
+        "filter_mode": "any",
+        "default_filter": "**/*.py",
+        "no_default_filter": False,
+    })
+    assert keep("pkg/app.py")
+    assert not keep("vendor/app.py")
+    assert not keep("pkg/app.js")
 
 
 def test_single_recursive_glob():
