@@ -1,0 +1,57 @@
+name: agent-file-product-bugs
+on:
+  push:
+    branches: [agent/file-product-bugs]
+permissions:
+  issues: write
+  contents: read
+jobs:
+  open-issues:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create issues from agent-bug-reports
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require("fs");
+            const path = require("path");
+            const dir = "agent-bug-reports";
+            const files = fs.readdirSync(dir).filter(f => f.endsWith(".md")).sort();
+            const open = await github.paginate(github.rest.issues.listForRepo, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: "open",
+              per_page: 100,
+            });
+            const titles = new Set(open.map(i => i.title));
+            for (const file of files) {
+              const raw = fs.readFileSync(path.join(dir, file), "utf8");
+              const fm = raw.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
+              if (!fm) { core.warning(`skip ${file}: no front matter`); continue; }
+              const meta = {};
+              for (const line of fm[1].split("\n")) {
+                const m = line.match(/^(\w+):\s*(.*)$/);
+                if (!m) continue;
+                let v = m[2].trim();
+                if (v.startsWith('"') && v.endsWith('"')) v = v.slice(1, -1);
+                meta[m[1]] = v;
+              }
+              const title = meta.title;
+              if (!title) { core.warning(`skip ${file}: no title`); continue; }
+              if (titles.has(title)) {
+                core.info(`skip existing: ${title}`);
+                continue;
+              }
+              const labels = (meta.labels || "").split(",").map(s => s.trim()).filter(Boolean);
+              const body = fm[2].trim() + `\n\n---\n_Filed automatically from \`${file}\` on branch \`agent/file-product-bugs\`._`;
+              const issue = await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title,
+                body,
+                labels,
+              });
+              core.info(`created #${issue.data.number}: ${title}`);
+              titles.add(title);
+            }
