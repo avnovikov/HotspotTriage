@@ -9,6 +9,10 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+---
+
+## [0.3.0] — 2026-12-16
+
 ### Added
 - Opt-in `any` filter mode for matching multiple wildcard includes without
   relaxing exclusions or the default Python filter (#190).
@@ -18,10 +22,16 @@ This project adheres to [Semantic Versioning](https://semver.org/) and [Keep a C
   (#213). The live block cache rebuilds; existing revision snapshots are preserved.
 - Warn on CLI stderr and in MCP `metadata.warning` when a supplied filter yields
   no block rows, without changing how filters combine (#215).
+- Avoid repeating the churn pass during local MCP analysis (#218).
+
+### Changed
+- Separate the MCP cache and analysis implementation from the server entry
+  point to remove circular imports (#216).
 
 ### Security
 - Raise Dependabot floors and refresh the lockfile for `fastmcp`/`mcp`, `pyjwt`,
   `anyio`, `dnspython`, `joserfc`, `opentelemetry-api`, and `pylint` (#211).
+- Refresh GitHub Actions dependencies used for tests and security scans (#220).
 
 ---
 
