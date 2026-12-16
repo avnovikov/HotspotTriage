@@ -26,12 +26,8 @@ from hotspottriage.dashboard.server import DashboardServer
 from hotspottriage.dashboard.instance_lock import find_running_dashboard_for_project
 from hotspottriage.dashboard.stats import StatsCollector
 from hotspottriage import revision_cache as _rev_cache
-from hotspottriage.mcp.analyze_request import AnalyzeRequest
 from hotspottriage.mcp.cache_inspect import inspect_cache
-from hotspottriage.mcp.cached_analysis import (
-    run_cached_block_analysis_dict as run_cached_block_analysis_dict,
-    run_cached_block_analysis_impl,
-)
+from hotspottriage.mcp.cached_analysis import run_cached_block_analysis_dict
 from hotspottriage.mcp.errors import mcp_classify_exception as _mcp_classify_exception
 from hotspottriage.mcp.errors import mcp_tool_error as _mcp_tool_error
 from hotspottriage.mcp.init_paths import paths_written_as_str_list
@@ -306,7 +302,7 @@ def analyze(
     except ValueError as e:
         return _mcp_tool_error("INVALID_TARGET", str(e))
     try:
-        req = AnalyzeRequest.from_tool_kwargs(
+        response = run_cached_block_analysis_dict(
             resolved,
             filter=filter,
             score_metrics=score_metrics,
@@ -322,7 +318,6 @@ def analyze(
             after_sha=after_sha,
             include_summary=include_summary,
         )
-        response = run_cached_block_analysis_impl(req)
         return json.dumps(response, indent=2)
     except Exception as e:
         logger.exception("Cache-backed analysis failed")
